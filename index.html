@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ma vie pro 2.0</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg">
+<meta name="theme-color" content="#2f5d73">
+<style>
+:root{--bg:#f3f5f4;--card:#fff;--tx:#1f2a2e;--mu:#62717a;--ac:#2f5d73;--soft:#e3edf1;--bd:#d9e0e3;--wr:#a4562b}
+@media(prefers-color-scheme:dark){:root{--bg:#161c1f;--card:#1f282c;--tx:#e8eef0;--mu:#93a3ab;--ac:#8fc1d6;--soft:#263740;--bd:#324047;--wr:#e5a272}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:640px;margin:0 auto;padding:20px 16px 96px}
+h1,h2{font-family:Georgia,'Iowan Old Style',serif;font-weight:600;margin:0}
+h1{font-size:1.7rem}h2{font-size:1.15rem;margin:26px 0 10px}
+.mu{color:var(--mu);font-size:.9rem}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px 14px;margin:8px 0}
+.row{display:flex;gap:10px;align-items:center}.row>.g{flex:1}
+nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--bd);display:flex;justify-content:center;gap:4px;padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px))}
+nav button{flex:1;max-width:200px;border:0;background:none;color:var(--mu);padding:10px;border-radius:10px;font:inherit;cursor:pointer}
+nav button[aria-current=true]{background:var(--soft);color:var(--ac);font-weight:600}
+button,input,textarea{font:inherit;color:inherit}
+input,textarea,select{width:100%;background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:10px}
+textarea{min-height:70px;resize:vertical}
+.b{background:var(--ac);color:var(--bg);border:0;border-radius:10px;padding:10px 14px;cursor:pointer}
+.l{background:none;border:1px solid var(--bd);border-radius:10px;padding:6px 10px;cursor:pointer;color:var(--tx)}
+.x{background:none;border:0;color:var(--mu);cursor:pointer;font-size:1.1rem}
+.en{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.en button{border:1px solid var(--bd);background:var(--card);border-radius:10px;padding:10px 2px;cursor:pointer;font-size:.85rem}
+.en button[aria-pressed=true]{background:var(--ac);color:var(--bg);border-color:var(--ac)}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--ac);flex:none}
+.done .t{text-decoration:line-through;color:var(--mu)}.late .d{color:var(--wr);font-weight:600}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+table{border-collapse:collapse;font-size:.88rem;width:100%}th,td{border-bottom:1px solid var(--bd);padding:6px;text-align:left;vertical-align:top}.pill{background:var(--soft);border-radius:99px;font-size:.75rem;padding:2px 9px;margin-left:6px}
+#st{position:fixed;top:8px;right:12px;font-size:.8rem;color:var(--mu)}
+</style></head><body>
+<span id="st" role="status"></span><main id="app"></main>
+<nav id="nav"></nav>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const K='mvp2',$=s=>document.querySelector(s),uid=()=>Math.random().toString(36).slice(2,9);
+const td=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fr=d=>new Date(d+'T12:00').toLocaleDateString('fr-BE',{weekday:'short',day:'numeric',month:'short'});
+// Démarches de départ, reprises de ton dossier financier (dates à confirmer avec la FGTB).
+const SEED=[
+['Conserver le recommandé (enveloppe + date de réception)','2026-12-07'],
+['Contacter la FGTB pour ouvrir le dossier','2026-12-07'],
+['Demander le montant journalier et le délai de paiement','2026-12-07'],
+['Vérifier les délais de 7 et 21 jours avec la FGTB (dates indicatives, à confirmer)','2026-12-14'],
+['Activer et tenir à jour la carte eC3.2',''],
+['Ne signer aucun document de rupture sans confirmation écrite de la FGTB',''],
+['Suivre les dépenses de décembre et le solde Visa','2026-12-31'],
+['Transmettre l\u2019eC3.2 à la FGTB en fin de mois','2026-12-31']];
+let S;try{S=JSON.parse(localStorage.getItem(K))}catch(e){}
+S=S||{days:{},dem:SEED.map(([t,due])=>({id:uid(),t,due,done:false})),u:0};
+const norm=()=>{S.profile??=null;S.fin??={epargne:'1000',compte:'300',dep:'',visa:''}};norm();
+let pf={sec:'',q:'',st:''},tab='today',sb=null,user=null,tm;
+const day=(d=td())=>S.days[d]??={e:0,b:[],adv:'',obs:''};
+function msg(t){$('#st').textContent=t}
+function save(){S.u=Date.now();try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}push()}
+const PW=()=>localStorage.getItem('mvp_pw')||'',te=new TextEncoder();
+const b64=u=>{let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s)};
+const ub=x=>Uint8Array.from(atob(x),c=>c.charCodeAt(0));
+async function ckey(salt){const m=await crypto.subtle.importKey('raw',te.encode(PW()),'PBKDF2',false,['deriveKey']);
+return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:250000,hash:'SHA-256'},m,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+async function seal(o){const s=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},await ckey(s),te.encode(JSON.stringify(o)));
+return{v:2,u:o.u,s:b64(s),iv:b64(iv),ct:b64(new Uint8Array(ct))}}
+async function unseal(p){const k=await ckey(ub(p.s));return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:ub(p.iv)},k,ub(p.ct))))}
+function push(){if(!sb||!user)return;if(!PW()){msg('Définis ta phrase secrète (Réglages)');return}clearTimeout(tm);
+tm=setTimeout(async()=>{try{const p=await seal(S);const r=await sb.from('state').upsert({user_id:user.id,data:p,updated_at:new Date().toISOString()});
+msg(r.error?'Synchronisation échouée':'Synchronisé et chiffré')}catch(x){msg('Chiffrement impossible')}},1500)}
+async function pull(){if(!PW()){msg('Définis ta phrase secrète (Réglages)');return}
+const{data,error}=await sb.from('state').select('data').maybeSingle();if(error){msg('Synchronisation échouée');return}
+if(data){let R;try{R=await unseal(data.data)}catch(x){msg('Phrase secrète incorrecte');return}
+if(R.u>S.u){S=R;norm();localStorage.setItem(K,JSON.stringify(S));msg('Données reçues');render();return}}
+push();render()}
+async function initSync(){const c=window.CFG||{};if(!c.url||!c.key||!window.supabase)return;
+sb=supabase.createClient(c.url,c.key);const{data}=await sb.auth.getSession();
+user=data.session?.user||null;if(user)pull();sb.auth.onAuthStateChange((_,s)=>{user=s?.user||null;if(user)pull();else render()})}
+const TABS=[['today','Aujourd\u2019hui'],['dem','Démarches'],['prof','Profil'],['set','Réglages']];
+function render(){
+$('#nav').innerHTML=TABS.map(([k,v])=>`<button data-a="tab" data-v="${k}" aria-current="${k===tab}">${v}</button>`).join('');
+$('#app').innerHTML=tab==='today'?vToday():tab==='dem'?vDem():tab==='prof'?vProf():vSet();if(tab==='prof')renderPL()}
+const ENL=['Très basse','Basse','Moyenne','Bonne','Pleine'];
+const ADV=['','Journée douce : un seul bloc, pauses comprises. Le repos compte.','Journée légère : un ou deux blocs suffisent.','Rythme normal : deux blocs, un moment libre.','Belle énergie : jusqu\u2019à trois blocs, sans te forcer.'];
+function vToday(){const d=day(),t=td();
+const old=Object.entries(S.days).filter(([k])=>k<t).flatMap(([k,v])=>v.b.filter(b=>!b.done&&!b.dec).map(b=>({...b,k}))).slice(-8);
+return`<h1>Bonjour Auriane</h1><p class="mu">${fr(t)}</p>
+<h2>Énergie du jour</h2><div class="en">${ENL.map((l,i)=>`<button data-a="en" data-v="${i+1}" aria-pressed="${d.e===i+1}">${l}</button>`).join('')}</div>
+${d.e?`<p class="mu">${ADV[d.e-1]}</p>`:''}
+${old.length?`<h2>À réévaluer avant de reporter</h2>${old.map(b=>`<div class="card"><div class="t">${esc(b.t)}</div><div class="mu">Prévu le ${fr(b.k)}</div><div class="row" style="margin-top:8px"><button class="l" data-a="keep" data-k="${b.k}" data-v="${b.id}">Garder aujourd\u2019hui</button><button class="l" data-a="drop" data-k="${b.k}" data-v="${b.id}">Laisser tomber</button></div></div>`).join('')}`:''}
+<h2>Blocs du jour</h2>
+${d.b.filter(b=>!b.dec).map(b=>`<div class="card row ${b.done?'done':''}"><input type="checkbox" aria-label="Fait" data-a="tb" data-v="${b.id}" ${b.done?'checked':''}><span class="g t">${esc(b.t)}</span><button class="x" aria-label="Supprimer" data-a="db" data-v="${b.id}">×</button></div>`).join('')||'<p class="mu">Aucun bloc. Ajoutes-en un seul pour commencer.</p>'}
+<form data-f="ab" class="row" style="margin-top:8px"><input name="t" placeholder="Un bloc de 30 à 45 min…" required><button class="b">Ajouter</button></form>
+<h2>Bilan rapide</h2>
+<label class="mu" for="adv">Ce qui a avancé</label><textarea id="adv" data-c="adv">${esc(d.adv)}</textarea>
+<label class="mu" for="obs" style="display:block;margin-top:8px">Obstacle ou point à alléger</label><textarea id="obs" data-c="obs">${esc(d.obs)}</textarea>`}
+function vDem(){const t=td(),L=[...S.dem].sort((a,b)=>a.done-b.done||(a.due||'9').localeCompare(b.due||'9'));
+return`<h1>Démarches</h1><p class="mu">Dates indicatives tirées de ton dossier : à confirmer auprès de la FGTB. Ne note pas de détails médicaux ici.</p>
+${L.map(x=>`<div class="card row ${x.done?'done':''} ${!x.done&&x.due&&x.due<t?'late':''}"><input type="checkbox" aria-label="Fait" data-a="td" data-v="${x.id}" ${x.done?'checked':''}><div class="g"><div class="t">${esc(x.t)}</div>${x.due?`<div class="d mu">${fr(x.due)}${!x.done&&x.due<t?' · en retard':''}</div>`:''}</div><button class="x" aria-label="Supprimer" data-a="dd" data-v="${x.id}">×</button></div>`).join('')}
+<form data-f="ad" style="margin-top:12px"><input name="t" placeholder="Nouvelle démarche" required><div class="row" style="margin-top:8px"><input name="due" type="date" aria-label="Échéance"><button class="b">Ajouter</button></div></form>${vFin()}`}
+function vFin(){const f=S.fin,n=x=>parseFloat(String(x).replace(',','.')),e=n(f.epargne)||0,c=n(f.compte)||0,v=n(f.visa),dep=n(f.dep),liq=e+c-(v||0);
+return`<h2>Repères financiers</h2><div class="card">${[['epargne','Épargne (€)'],['compte','Compte courant (€)'],['visa','Solde Visa dû (€)'],['dep','Dépenses indispensables par mois (€)']].map(([k,l])=>`<label class="mu" for="f${k}">${l}</label><input id="f${k}" inputmode="decimal" data-c="fin.${k}" value="${esc(f[k])}" style="margin-bottom:8px">`).join('')}
+<p style="margin:4px 0 0">Liquidités ${isNaN(v)?'avant dettes':'nettes de la Visa'} : <strong>${liq} €</strong></p>
+${dep>0?`<p style="margin:4px 0 0">Elles couvrent <strong>${(liq/dep).toFixed(1)} mois</strong>. Réserve visée (12 mois) : <strong>${12*dep} €</strong>.</p>`:'<p class="mu">Indique tes dépenses indispensables pour calculer ta réserve : rien n\u2019est estimé à ta place.</p>'}</div>`}
+function vProf(){const P=S.profile;
+return`<h1>Mon profil</h1><p class="mu">Consultation de ton référentiel. Il est chiffré avant toute synchronisation.</p>
+<label class="l" style="display:inline-block">${P?'Remplacer par un autre fichier JSON':'Importer mon profil (JSON)'}<input type="file" accept=".json" data-c="pimp" hidden></label>
+${P?`<div class="card" style="margin-top:12px">${esc(P.metadata?.titre||'Profil')} · ${P.sections.length} sections</div>
+<input data-c="q" type="search" placeholder="Rechercher…" aria-label="Rechercher" value="${esc(pf.q)}">
+<div class="row" style="margin-top:8px"><select data-c="sec" aria-label="Section">${P.sections.map(s=>`<option value="${esc(s.id)}" ${s.id===(pf.sec||P.sections[0].id)?'selected':''}>${esc(s.id)} · ${esc(s.titre)}</option>`).join('')}</select><select data-c="st" aria-label="Statut"><option value="">Tous statuts</option>${Object.entries(P.statuts).map(([k,v])=>`<option value="${esc(k)}" ${k===pf.st?'selected':''}>${esc(v)}</option>`).join('')}</select></div><div id="pl"></div>`:'<p class="mu">Aucun profil importé. Choisis le fichier Profil_professionnel_Auriane_Burgeon_v1_0.json.</p>'}`}
+const nv=v=>v===null?'Non renseigné':v===undefined?'':typeof v==='object'?JSON.stringify(v):String(v);
+function blk(b){let h=`<div class="card"><strong>${esc(b.titre||'')}</strong><span class="pill">${esc(S.profile.statuts[b.statut]||b.statut||'')}</span>`;
+if(b.texte)h+=`<p>${esc(b.texte)}</p>`;
+if(b.type==='tableau')h+=`<div style="overflow-x:auto"><table><tr>${b.colonnes.map(c=>`<th>${esc(c.libelle)}</th>`).join('')}</tr>${b.lignes.map(r=>`<tr>${b.colonnes.map(c=>`<td>${esc(nv(r[c.cle]))}</td>`).join('')}</tr>`).join('')}</table></div>`;
+else if(b.donnees&&typeof b.donnees==='object')h+=Object.entries(b.donnees).map(([k,v])=>`<div class="mu">${esc(k)} : ${esc(nv(v))}</div>`).join('');
+return h+'</div>'}
+function renderPL(){const P=S.profile,el=$('#pl');if(!P||!el)return;const sec=P.sections.find(s=>s.id===pf.sec)||P.sections[0],q=pf.q.toLowerCase();
+const bl=sec.blocs.filter(b=>(!pf.st||b.statut===pf.st)&&(!q||JSON.stringify(b).toLowerCase().includes(q)));
+el.innerHTML=`<h2>${esc(sec.titre)}</h2><p class="mu">${esc(sec.description||'')}</p>`+(bl.map(blk).join('')||'<p class="mu">Aucun bloc ne correspond.</p>')}
+function okProfile(j){const o=x=>x&&typeof x==='object'&&!Array.isArray(x);
+if(!o(j)||j.$schema_version!=='1.0.0'||!o(j.statuts)||!Array.isArray(j.sections)||!j.sections.length)throw 0;
+const ids=new Set();for(const s of j.sections){if(!o(s)||typeof s.id!=='string'||ids.has(s.id)||!Array.isArray(s.blocs))throw 0;ids.add(s.id);
+for(const b of s.blocs){if(!o(b)||!['enonce','tableau'].includes(b.type)||(b.type==='tableau'&&(!Array.isArray(b.colonnes)||!Array.isArray(b.lignes))))throw 0}}return j}
+function vKey(){return`<h2>Phrase secrète de chiffrement</h2><p class="mu">Tes données sont chiffrées sur ton appareil avant d\u2019être envoyées. Utilise la même phrase sur chaque appareil. Si tu l\u2019oublies, les données du cloud sont irrécupérables : garde un export JSON.</p>
+<div class="row"><input id="pw" type="password" placeholder="Ta phrase secrète" autocomplete="off" value="${esc(PW())}"><button class="b" data-a="key">Enregistrer</button></div>`}
+function vSet(){return`<h1>Réglages</h1>
+<h2>Synchronisation</h2>${!(window.CFG&&CFG.url)?'<p class="mu">Non configurée : tes données restent sur cet appareil. Voir le README pour activer la synchronisation.</p>':user?`<div class="card">Connectée : ${esc(user.email)}</div><button class="l" data-a="out">Se déconnecter</button>`:`<form data-f="in"><input name="e" type="email" placeholder="E-mail" autocomplete="username" required><input name="p" type="password" placeholder="Mot de passe (8 caractères min.)" autocomplete="current-password" minlength="8" required style="margin-top:8px"><div class="row" style="margin-top:8px"><button class="b" name="m" value="in">Se connecter</button><button class="l" name="m" value="up">Créer le compte</button></div></form>`}
+${vKey()}<h2>Copie de secours</h2><div class="row"><button class="l" data-a="exp">Exporter (JSON)</button><label class="l">Importer<input type="file" accept=".json" data-c="imp" hidden></label></div>
+<p class="mu">Tes données restent à toi : export à tout moment, aucun envoi automatique.</p>`}
+document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!el)return;const a=el.dataset.a,v=el.dataset.v,d=day();
+if(a==='tab')tab=v;
+else if(a==='en')d.e=+v;
+else if(a==='tb'){const b=d.b.find(x=>x.id===v);b.done=!b.done}
+else if(a==='db')d.b=d.b.filter(x=>x.id!==v);
+else if(a==='keep'){const o=day(el.dataset.k),b=o.b.find(x=>x.id===v);b.dec='moved';d.b.push({id:uid(),t:b.t,done:false})}
+else if(a==='drop')day(el.dataset.k).b.find(x=>x.id===v).dec='dropped';
+else if(a==='td'){const x=S.dem.find(x=>x.id===v);x.done=!x.done}
+else if(a==='dd')S.dem=S.dem.filter(x=>x.id!==v);
+else if(a==='key'){localStorage.setItem('mvp_pw',$('#pw').value);msg('Phrase enregistrée');if(user)pull();return}
+else if(a==='out'){sb.auth.signOut();return}
+else if(a==='exp'){const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,2)],{type:'application/json'}));l.download='ma-vie-pro-'+td()+'.json';l.click();return}
+save();render()});
+document.addEventListener('change',async e=>{const c=e.target.dataset.c;if(!c)return;
+if(c==='sec'||c==='st'){pf[c]=e.target.value;renderPL();return}
+if(c==='q')return;
+if(c==='pimp'){try{S.profile=okProfile(JSON.parse(await e.target.files[0].text()));pf={sec:'',q:'',st:''};save();render();msg('Profil importé')}catch(x){msg('Fichier de profil non valide')}return}
+if(c.startsWith('fin.')){S.fin[c.slice(4)]=e.target.value;save();render();return}
+if(c==='imp'){try{const j=JSON.parse(await e.target.files[0].text());if(!j.days||!j.dem)throw 0;S=j;save();render();msg('Import réussi')}catch(x){msg('Fichier non valide')}return}
+day()[c]=e.target.value;save()});
+document.addEventListener('input',e=>{if(e.target.dataset.c==='q'){pf.q=e.target.value;renderPL()}});
+document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,k=f.dataset.f,F=new FormData(f);
+if(k==='ab')day().b.push({id:uid(),t:F.get('t'),done:false});
+else if(k==='ad')S.dem.push({id:uid(),t:F.get('t'),due:F.get('due')||'',done:false});
+else if(k==='in'){const m=e.submitter.value,cr={email:F.get('e'),password:F.get('p')};
+const r=m==='up'?await sb.auth.signUp(cr):await sb.auth.signInWithPassword(cr);
+msg(r.error?'Connexion impossible : '+r.error.message:m==='up'?'Compte créé : vérifie ton e-mail si demandé':'Connectée');return}
+save();render()});
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+render();initSync();
+</script></body></html>
